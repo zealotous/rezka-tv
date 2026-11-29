@@ -8,13 +8,15 @@ android {
 
     defaultConfig {
         applicationId "me.rezka.tv"
-        // Android TV / Android 6.0 target. All permissions used here
+        // Android TV runtime (minSdk 22) with a newer target so the build
+        // installs on current devices: Android 7+ (API 24) refuses packages
+        // that target an older SDK. All permissions used here
         // (INTERNET, ACCESS_NETWORK_STATE, WAKE_LOCK) are normal permissions,
         // so targetSdk 23 needs no runtime-permission dialogs. Keeping it at
         // 23 also avoids the "built for an older Android" warning on newer
         // Android TV devices.
         minSdk 22
-        targetSdk 23
+        targetSdk 35
         versionCode 1
         versionName "1.0.0"
         resConfigs "ru", "en"

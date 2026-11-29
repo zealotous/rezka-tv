@@ -33,8 +33,10 @@ import com.google.android.exoplayer2.ui.PlayerView;
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -81,6 +83,12 @@ public class PlayerActivity extends Activity {
     private Button voiceButton;
     private Button voiceOverlay;
     private TextView voiceHint;
+    private Button qualityButton;
+    private Button qualityOverlay;
+
+    private StreamInfo.Quality currentQuality;
+    private List<StreamInfo.Quality> qualityOptions;
+    private StreamInfo currentStream;
 
     private String animeUrl;
     private String animeTitle;
@@ -169,6 +177,9 @@ public class PlayerActivity extends Activity {
                 if (voiceHint != null) {
                     voiceHint.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
                 }
+                if (qualityOverlay != null) {
+                    qualityOverlay.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
+                }
 
             }
         });
@@ -209,7 +220,11 @@ public class PlayerActivity extends Activity {
             voiceButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    showVoiceDialog();
+                    if (voiceSwitchable()) {
+                        showVoiceDialog();
+                    } else {
+                        showQualityDialog();
+                    }
                 }
             });
         }
@@ -226,6 +241,25 @@ public class PlayerActivity extends Activity {
         });
         updateVoiceButton();
         updateEpisodeButtons();
+
+        qualityButton = playerView.findViewById(R.id.quality_button);
+        if (qualityButton != null) {
+            qualityButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showQualityDialog();
+                }
+            });
+        }
+
+        qualityOverlay = findViewById(R.id.qualityOverlay);
+        qualityOverlay.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQualityDialog();
+            }
+        });
+        updateQualityButton();
 
         player.addListener(new Player.Listener() {
             @Override
@@ -592,6 +626,76 @@ public class PlayerActivity extends Activity {
         return "";
     }
 
+    // ----------------------------------------------------------------- quality
+
+    private boolean voiceSwitchable() {
+        return translatorIds != null && translatorIds.length > 1;
+    }
+
+    private void updateQualityButton() {
+        String text = currentQuality != null ? "Качество: " + currentQuality.label : "Качество";
+        if (text.length() > 26) {
+            text = text.substring(0, 25) + "…";
+        }
+        boolean available = qualityOptions != null && qualityOptions.size() > 1;
+        if (qualityButton != null) {
+            qualityButton.setText(text);
+            qualityButton.setEnabled(available);
+            qualityButton.setAlpha(available ? 1f : 0.4f);
+        }
+        if (qualityOverlay != null) {
+            qualityOverlay.setText(text);
+            qualityOverlay.setEnabled(available);
+            qualityOverlay.setAlpha(available ? 1f : 0.4f);
+        }
+    }
+
+    private void showQualityDialog() {
+        if (qualityOptions == null || qualityOptions.size() < 2) {
+            Toast.makeText(this, "Доступно одно качество", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ArrayList<String> labels = new ArrayList<>();
+        int checked = 0;
+        for (int i = 0; i < qualityOptions.size(); i++) {
+            labels.add(qualityOptions.get(i).label);
+            if (currentQuality != null && qualityOptions.get(i).height == currentQuality.height) {
+                checked = i;
+            }
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Качество")
+                .setSingleChoiceItems(labels.toArray(new CharSequence[0]), checked,
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                d.dismiss();
+                                selectQuality(qualityOptions.get(which));
+                            }
+                        })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dialog.show();
+    }
+
+    private void selectQuality(StreamInfo.Quality quality) {
+        if (quality == null) {
+            return;
+        }
+        if (qualityOptions != null && qualityOptions.size() > 1
+                && currentQuality != null && currentQuality.url.equals(quality.url)) {
+            updateQualityButton();
+            return;
+        }
+        StreamInfo next = new StreamInfo(quality.url, quality.type, animePoster,
+                currentStream != null ? currentStream.headers : null, qualityOptions);
+        long position = pendingSeekMs > 0 ? pendingSeekMs
+                : (player != null ? player.getCurrentPosition() : 0L);
+        pendingSeekMs = position;
+        currentQuality = quality;
+        start(next);
+    }
+
     // ---------------------------------------------------------------- playback
 
     private void resolveCurrent() {
@@ -626,6 +730,13 @@ public class PlayerActivity extends Activity {
                         @Override
                         public void run() {
                             if (!destroyed && token == resolveToken) {
+                                currentStream = stream;
+                                if (stream.qualities != null && !stream.qualities.isEmpty()) {
+                                    qualityOptions = stream.qualities;
+                                }
+                                currentQuality = qualityOptions != null && !qualityOptions.isEmpty()
+                                        ? qualityOptions.get(0) : null;
+                                updateQualityButton();
                                 start(stream);
                             }
                         }
@@ -647,6 +758,12 @@ public class PlayerActivity extends Activity {
     }
 
     private void start(StreamInfo stream) {
+        currentStream = stream;
+        if (stream.qualities != null && !stream.qualities.isEmpty()) {
+            qualityOptions = stream.qualities;
+            currentQuality = qualityOptions.get(0);
+        }
+        updateQualityButton();
         DefaultHttpDataSource.Factory factory = new DefaultHttpDataSource.Factory()
                 .setUserAgent(Http.UA)
                 .setConnectTimeoutMs(15000)
@@ -794,7 +911,11 @@ public class PlayerActivity extends Activity {
                 .setNeutralButton("Сменить озвучку", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        showVoiceDialog();
+                        if (voiceSwitchable()) {
+                            showVoiceDialog();
+                        } else {
+                            showQualityDialog();
+                        }
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
@@ -848,11 +969,19 @@ public class PlayerActivity extends Activity {
         if (event.getAction() == KeyEvent.ACTION_DOWN && playerView != null) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK || code == KeyEvent.KEYCODE_BUTTON_Y) {
-                showVoiceDialog();
+                if (voiceSwitchable()) {
+                    showVoiceDialog();
+                } else {
+                    showQualityDialog();
+                }
                 return true;
             }
             if (code == KeyEvent.KEYCODE_MENU) {
-                showVoiceDialog();
+                if (voiceSwitchable()) {
+                    showVoiceDialog();
+                } else {
+                    showQualityDialog();
+                }
                 return true;
             }
         }
@@ -873,7 +1002,11 @@ public class PlayerActivity extends Activity {
                 return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_UP) {
-                showVoiceDialog();
+                if (voiceSwitchable()) {
+                    showVoiceDialog();
+                } else {
+                    showQualityDialog();
+                }
                 return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_DOWN) {

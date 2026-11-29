@@ -86,7 +86,8 @@ adb shell am start -a android.intent.action.VIEW \
 * Player: ExoPlayer HLS, resume position, next/previous episode on
   `MEDIA_NEXT` / `MEDIA_PREVIOUS` (or channel up/down), auto-next, custom
   seek overlay, and an **Озвучка** chip. **Back once** hides the controls;
-  **Back twice** within two seconds leaves the player.
+  **Back twice** within two seconds leaves the player. When no dub list is
+  available the chip turns into an **Качество** switcher.
 * Search screen (the **Поиск** button in the header).
 
 ## Voiceover selection (озвучка)
@@ -110,6 +111,21 @@ Selecting another dub:
 The same menu is available when playback fails, so a premium-only dub can be
 skipped without leaving the player. Dolby/audio-track selection inside one
 stream is not needed: on rezka every dub is a separate stream.
+
+## Quality selection (качество)
+
+The player asks the site which streams exist for the current title/voiceover
+and offers them for switching:
+
+1. the resolver collects every quality from the AJAX `url` stream list
+   (e.g. `[1080p]…/st20q.mp4:hls:manifest.m3u8`, `[720p]…`, `[480p]…`,
+   `[360p]…`) — best first, up to 1080p, non-premium only;
+2. the **Качество** chip (next to the **Озвучка** chip) shows the current one;
+3. **MENU** (or **UP** when controls are hidden) opens the choice list;
+4. picking a quality swaps the signed HLS URL and keeps the position.
+
+For Gravity Falls (Гравити Фолз) the site currently offers 1080p, 720p, 480p
+and 360p; the player starts on the best one (1080p).
 
 ## How the Anubis gate is handled
 

@@ -112,6 +112,23 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <Button
+        android:id="@+id/qualityOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="46dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="26dp"
+        android:layout_marginEnd="32dp"
+        android:background="@drawable/selector_button"
+        android:fontFamily="sans-serif-medium"
+        android:minWidth="180dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:text="@string/quality"
+        android:textColor="@color/text"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/voiceHint"
         android:layout_width="wrap_content"

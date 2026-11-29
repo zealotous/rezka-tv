@@ -28,4 +28,6 @@
     <string name="voiceover">Озвучка</string>
     <string name="voiceover_default">Озвучка: по умолчанию</string>
     <string name="voiceover_hint">МЕНЮ — сменить озвучку</string>
+
+    <string name="quality">Качество</string>
 </resources>

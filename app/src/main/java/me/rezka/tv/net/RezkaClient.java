@@ -330,8 +330,8 @@ public final class RezkaClient {
             throw new IOException("Пустой список потоков");
         }
 
-        String[] parsed = pickStream(streams);
-        if (parsed == null) {
+        List<StreamInfo.Quality> qualities = pickQualities(streams);
+        if (qualities.isEmpty()) {
             throw new IOException("Не найден HLS-поток");
         }
 
@@ -340,7 +340,7 @@ public final class RezkaClient {
         headers.put("Origin", BASE);
         headers.put("Accept", "*/*");
 
-        return new StreamInfo(parsed[0], parsed[1], "", headers);
+        return new StreamInfo(qualities.get(0).url, qualities.get(0).type, "", headers, qualities);
     }
 
     /**
@@ -374,8 +374,8 @@ public final class RezkaClient {
             break;
         }
 
-        String[] parsed = pickStream(streams);
-        if (parsed == null) {
+        List<StreamInfo.Quality> qualities = pickQualities(streams);
+        if (qualities.isEmpty()) {
             throw new IOException("Не удалось получить поток фильма для этой озвучки");
         }
 
@@ -383,19 +383,17 @@ public final class RezkaClient {
         headers.put("Referer", streamPageUrl);
         headers.put("Origin", BASE);
         headers.put("Accept", "*/*");
-        return new StreamInfo(parsed[0], parsed[1], "", headers);
+        return new StreamInfo(qualities.get(0).url, qualities.get(0).type, "", headers, qualities);
     }
 
     /**
-     * Picks the best non-premium quality up to 1080p and returns
-     * {url, type}. The first URL of an entry is the HLS variant
-     * (…:hls:manifest.m3u8); the second is a progressive MP4 fallback.
+     * Collects every quality the site offers for one episode/voiceover and
+     * returns them ordered from the best to the lowest available. Only playable
+     * entries are kept (no Ultra, nothing above 1080p), exactly like the site's
+     * public player filters its list.
      */
-    private static String[] pickStream(String streams) {
-        String best = "";
-        String bestType = "hls";
-        int bestHeight = -1;
-
+    private static List<StreamInfo.Quality> pickQualities(String streams) {
+        Map<Integer, StreamInfo.Quality> byHeight = new LinkedHashMap<>();
         Matcher matcher = STREAM.matcher(streams);
         while (matcher.find()) {
             String quality = matcher.group(1);
@@ -418,26 +416,18 @@ public final class RezkaClient {
             if (height > 1080) {
                 continue;
             }
-            if (height > bestHeight) {
-                bestHeight = height;
-                best = url;
-                bestType = url.contains(":hls:") || url.contains(".m3u8") ? "hls" : "mp4";
+            if (byHeight.containsKey(height)) {
+                continue;
             }
+            byHeight.put(height, new StreamInfo.Quality(height, quality, url,
+                    url.contains(":hls:") || url.contains(".m3u8") ? "hls" : "mp4"));
         }
-
-        if (best.isEmpty()) {
-            Matcher first = STREAM.matcher(streams);
-            if (first.find()) {
-                String url = first.group(2).replace("&amp;", "&");
-                int or = url.indexOf(" or ");
-                if (or >= 0) {
-                    url = url.substring(0, or);
-                }
-                best = url;
-                bestType = url.contains(":hls:") || url.contains(".m3u8") ? "hls" : "mp4";
-            }
+        List<StreamInfo.Quality> result = new ArrayList<>();
+        for (StreamInfo.Quality quality : byHeight.values()) {
+            result.add(quality);
         }
-        return best.isEmpty() ? null : new String[]{best, bestType};
+        result.sort((a, b) -> Integer.compare(b.height, a.height));
+        return result;
     }
 
     // ---------------------------------------------------------------- parsing
