@@ -85,7 +85,9 @@ adb shell am start -a android.intent.action.VIEW \
   chips.
 * Player: ExoPlayer HLS, resume position, next/previous episode on
   `MEDIA_NEXT` / `MEDIA_PREVIOUS` (or channel up/down), auto-next, custom
-  seek overlay, and an **Озвучка** chip. **Back once** hides the controls;
+  seek overlay, **YouTube-style rewind / fast-forward** (D-pad left/right,
+  always active; double-tap on OK / double tap on screen → 10 s rewind),
+  and an **Озвучка** chip. **Back once** hides the controls;
   **Back twice** within two seconds leaves the player. When no dub list is
   available the chip turns into an **Качество** switcher.
 * Search screen (the **Поиск** button in the header).
