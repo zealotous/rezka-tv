@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -63,6 +64,7 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_INDEX = "index";
 
     private static final long BACK_EXIT_WINDOW_MS = 2000L;
+    private static final long DOUBLE_TAP_WINDOW_MS = 400L;
 
     private final RezkaClient client = new RezkaClient();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -111,6 +113,7 @@ public class PlayerActivity extends Activity {
     private String lastError;
     private boolean controlsVisible;
     private long lastBackAt;
+    private long lastTapAt;
     private int seekDirection;
     private long seekAccumMs;
     private long lastSeekTarget;
@@ -190,6 +193,22 @@ public class PlayerActivity extends Activity {
                 .build();
         player.setHandleAudioBecomingNoisy(true);
         playerView.setPlayer(player);
+        playerView.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_UP) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (lastTapAt > 0 && now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
+                        // Double tap → YouTube-style rewind.
+                        lastTapAt = 0;
+                        seekBy(-1);
+                        return true;
+                    }
+                    lastTapAt = now;
+                }
+                return false;
+            }
+        });
 
         // ExoPlayer's built-in prev/next buttons act on its media-item playlist.
         // This app resolves one episode at a time, so rewire those buttons to
@@ -985,22 +1004,32 @@ public class PlayerActivity extends Activity {
                 return true;
             }
         }
-        if (event.getAction() == KeyEvent.ACTION_DOWN && playerView != null
-                && !controlsVisible) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && playerView != null) {
             int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                // YouTube-style rewind (left) / fast-forward (right): always seek,
+                // even when the control overlay is currently on screen.
+                seekBy(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                return true;
+            }
             if (isCenterKey(code)) {
-                controlsVisible = true;
-                playerView.showController();
-                return true;
+                long now = SystemClock.elapsedRealtime();
+                boolean doubleTap = lastTapAt > 0 && now - lastTapAt <= DOUBLE_TAP_WINDOW_MS;
+                lastTapAt = doubleTap ? 0L : now;
+                if (doubleTap) {
+                    // Double tap on OK → YouTube-style rewind.
+                    seekBy(-1);
+                    return true;
+                }
+                if (!controlsVisible) {
+                    controlsVisible = true;
+                    playerView.showController();
+                    return true;
+                }
             }
-            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                seekBy(1);
-                return true;
-            }
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-                seekBy(-1);
-                return true;
-            }
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && playerView != null && !controlsVisible) {
+            int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_UP) {
                 if (voiceSwitchable()) {
                     showVoiceDialog();
