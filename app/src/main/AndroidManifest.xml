@@ -60,7 +60,6 @@
             android:name=".ui.PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop"
-            android:screenOrientation="landscape"
             android:theme="@style/PlayerTheme" />
 
         <activity
