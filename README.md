@@ -92,6 +92,22 @@ adb shell am start -a android.intent.action.VIEW \
   available the chip turns into an **Качество** switcher.
 * Search screen (the **Поиск** button in the header).
 
+## Player gestures (phone / touch)
+
+Like VLC and MPlayer, the player reacts to vertical swipes anywhere on the
+video, even while the control bar is visible:
+
+* **Swipe up/down on the left half** — screen brightness (window level,
+  doesn't touch system settings).
+* **Swipe up/down on the right half** — media volume.
+* Both show a centred indicator with an icon, a progress bar and a percent
+  value for about a second.
+* **Single tap** toggles the control bar, **double tap** rewinds 10 seconds.
+
+Brightness is per-window (`WindowManager.LayoutParams.screenBrightness`), so
+it resets when the player closes and never needs the `WRITE_SETTINGS`
+permission.
+
 ## Voiceover selection (озвучка)
 
 The player shows an **Озвучка: <name>** chip in the top-right corner while

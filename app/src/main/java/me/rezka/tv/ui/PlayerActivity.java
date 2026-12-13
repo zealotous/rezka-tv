@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -88,6 +90,24 @@ public class PlayerActivity extends Activity {
     private Button qualityButton;
     private Button qualityOverlay;
 
+    private View gestureOverlay;
+    private ImageView gestureIcon;
+    private ProgressBar gestureProgress;
+    private TextView gestureValue;
+
+    private static final int GESTURE_NONE = 0;
+    private static final int GESTURE_BRIGHTNESS = 1;
+    private static final int GESTURE_VOLUME = 2;
+
+    private AudioManager audioManager;
+    private int touchSlop;
+    private int gestureMode;
+    private float gestureDownX;
+    private float gestureDownY;
+    private float gestureStartBrightness;
+    private int gestureStartVolume;
+    private int gestureMaxVolume;
+
     private StreamInfo.Quality currentQuality;
     private List<StreamInfo.Quality> qualityOptions;
     private StreamInfo currentStream;
@@ -114,6 +134,7 @@ public class PlayerActivity extends Activity {
     private boolean controlsVisible;
     private long lastBackAt;
     private long lastTapAt;
+    private long gestureDownAt;
     private int seekDirection;
     private long seekAccumMs;
     private long lastSeekTarget;
@@ -193,22 +214,13 @@ public class PlayerActivity extends Activity {
                 .build();
         player.setHandleAudioBecomingNoisy(true);
         playerView.setPlayer(player);
-        playerView.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    long now = SystemClock.elapsedRealtime();
-                    if (lastTapAt > 0 && now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
-                        // Double tap → YouTube-style rewind.
-                        lastTapAt = 0;
-                        seekBy(-1);
-                        return true;
-                    }
-                    lastTapAt = now;
-                }
-                return false;
-            }
-        });
+
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        touchSlop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        gestureOverlay = findViewById(R.id.gestureOverlay);
+        gestureIcon = findViewById(R.id.gestureIcon);
+        gestureProgress = findViewById(R.id.gestureProgress);
+        gestureValue = findViewById(R.id.gestureValue);
 
         // ExoPlayer's built-in prev/next buttons act on its media-item playlist.
         // This app resolves one episode at a time, so rewire those buttons to
@@ -438,6 +450,52 @@ public class PlayerActivity extends Activity {
             main.postDelayed(hideSeekOverlay, 900);
         }
     }
+
+    // ------------------------------------------------------------------ gestures
+
+    private float windowBrightness() {
+        float brightness = getWindow().getAttributes().screenBrightness;
+        return brightness < 0f ? 0.5f : brightness;
+    }
+
+    private void applyBrightness(float value) {
+        value = Math.max(0.02f, Math.min(1f, value));
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.screenBrightness = value;
+        getWindow().setAttributes(params);
+        showGestureIndicator(value <= 0.03f ? R.drawable.ic_brightness
+                        : R.drawable.ic_brightness,
+                Math.round(value * 100));
+    }
+
+    private void applyVolume(int volume) {
+        volume = Math.max(0, Math.min(gestureMaxVolume, volume));
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0);
+        int percent = Math.round(volume * 100f / gestureMaxVolume);
+        showGestureIndicator(volume == 0 ? R.drawable.ic_volume_off : R.drawable.ic_volume,
+                percent);
+    }
+
+    private void showGestureIndicator(int iconRes, int percent) {
+        if (gestureOverlay == null) {
+            return;
+        }
+        gestureIcon.setImageResource(iconRes);
+        gestureProgress.setProgress(percent);
+        gestureValue.setText(percent + "%");
+        gestureOverlay.setVisibility(View.VISIBLE);
+        main.removeCallbacks(hideGestureOverlay);
+        main.postDelayed(hideGestureOverlay, 900);
+    }
+
+    private final Runnable hideGestureOverlay = new Runnable() {
+        @Override
+        public void run() {
+            if (gestureOverlay != null) {
+                gestureOverlay.setVisibility(View.GONE);
+            }
+        }
+    };
 
     private DefaultTrackSelector buildTrackSelector() {
         DefaultTrackSelector selector = new DefaultTrackSelector(this);
@@ -1045,6 +1103,74 @@ public class PlayerActivity extends Activity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    // ------------------------------------------------------------- touch gestures
+
+    /**
+     * VLC-style gestures, handled at the activity level so they also work while
+     * the controller bar is visible: vertical swipe on the left half changes
+     * brightness, on the right half changes the media volume, and a double tap
+     * rewinds. Single taps still reach the controller.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                gestureMode = GESTURE_NONE;
+                gestureDownX = event.getX();
+                gestureDownY = event.getY();
+                gestureDownAt = SystemClock.elapsedRealtime();
+                gestureStartBrightness = windowBrightness();
+                if (audioManager != null) {
+                    gestureStartVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    gestureMaxVolume = Math.max(1,
+                            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                }
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = event.getX() - gestureDownX;
+                float dy = event.getY() - gestureDownY;
+                if (gestureMode == GESTURE_NONE
+                        && (Math.abs(dy) > touchSlop || Math.abs(dx) > touchSlop)) {
+                    if (Math.abs(dy) >= Math.abs(dx)) {
+                        gestureMode = gestureDownX < getWindow().getDecorView().getWidth() / 2f
+                                ? GESTURE_BRIGHTNESS : GESTURE_VOLUME;
+                    }
+                }
+                int height = Math.max(1, getWindow().getDecorView().getHeight());
+                if (gestureMode == GESTURE_BRIGHTNESS) {
+                    applyBrightness(gestureStartBrightness - dy / height);
+                    return true;
+                }
+                if (gestureMode == GESTURE_VOLUME) {
+                    applyVolume(gestureStartVolume
+                            + Math.round(-dy / (float) height * gestureMaxVolume));
+                    return true;
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (gestureMode != GESTURE_NONE) {
+                    gestureMode = GESTURE_NONE;
+                    main.removeCallbacks(hideGestureOverlay);
+                    main.postDelayed(hideGestureOverlay, 900);
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        && SystemClock.elapsedRealtime() - gestureDownAt < 300) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (lastTapAt > 0 && now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
+                        lastTapAt = 0;
+                        seekBy(-1);
+                        return true;
+                    }
+                    lastTapAt = now;
+                }
+                break;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private static boolean isCenterKey(int code) {

@@ -146,6 +146,50 @@
         android:textSize="11sp"
         android:visibility="gone" />
 
+    <!-- VLC-style gesture indicator: brightness (left side) / volume (right side) -->
+    <LinearLayout
+        android:id="@+id/gestureOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/gesture_overlay_bg"
+        android:gravity="center_vertical"
+        android:minWidth="320dp"
+        android:orientation="horizontal"
+        android:paddingStart="24dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/gestureIcon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_brightness" />
+
+        <ProgressBar
+            android:id="@+id/gestureProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="200dp"
+            android:layout_height="10dp"
+            android:layout_marginStart="16dp"
+            android:max="100"
+            android:progress="50"
+            android:progressTint="@color/accent" />
+
+        <TextView
+            android:id="@+id/gestureValue"
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="end"
+            android:textColor="#F2FFFFFF"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/playerStatus"
         android:layout_width="wrap_content"
