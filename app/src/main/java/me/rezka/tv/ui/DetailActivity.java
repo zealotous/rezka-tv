@@ -1,6 +1,8 @@
 package me.rezka.tv.ui;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +24,7 @@ import java.util.concurrent.Executors;
 import me.rezka.tv.App;
 import me.rezka.tv.R;
 import me.rezka.tv.data.FavoritesStore;
+import me.rezka.tv.data.ProgressStore;
 import me.rezka.tv.model.Anime;
 import me.rezka.tv.model.Episode;
 import me.rezka.tv.model.Translator;
@@ -285,11 +288,62 @@ public class DetailActivity extends Activity {
             return;
         }
 
-        int globalIndex = anime.episodes.indexOf(visibleEpisodes.get(index));
+        final Episode clicked = visibleEpisodes.get(index);
+        int globalIndex = anime.episodes.indexOf(clicked);
         if (globalIndex < 0) {
             globalIndex = 0;
         }
 
+        long saved = ProgressStore.position(this, anime.url, clicked.season, clicked.number);
+        if (saved > 5000L) {
+            showResumeDialog(globalIndex, clicked, saved);
+        } else {
+            startEpisode(globalIndex, false);
+        }
+    }
+
+    /**
+     * Jellyfin-style prompt for a partially watched episode: restart from the
+     * beginning or resume from the saved position.
+     */
+    private void showResumeDialog(final int globalIndex, Episode episode, long saved) {
+        String label = episode.season > 0
+                ? "Сезон " + episode.season + " • Серия " + episode.label
+                : (anime.title == null ? "" : anime.title);
+        String message = label + "\nПродолжить с " + ProgressStore.formatTime(saved) + "?";
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(anime.title == null || anime.title.isEmpty()
+                        ? getString(R.string.app_name) : anime.title)
+                .setMessage(message)
+                .setPositiveButton(R.string.watch_from_beginning,
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                startEpisode(globalIndex, true);
+                            }
+                        })
+                .setNegativeButton(getString(R.string.continue_from,
+                                ProgressStore.formatTime(saved)),
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                startEpisode(globalIndex, false);
+                            }
+                        })
+                .create();
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                ((AlertDialog) d).getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+            }
+        });
+        dialog.show();
+    }
+
+    private void startEpisode(int globalIndex, boolean fromBeginning) {
+        if (anime == null || anime.episodes.isEmpty()) {
+            return;
+        }
         int size = anime.episodes.size();
         int[] numbers = new int[size];
         int[] seasonNumbers = new int[size];
@@ -322,6 +376,7 @@ public class DetailActivity extends Activity {
         intent.putExtra(PlayerActivity.EXTRA_SEASONS, seasonNumbers);
         intent.putExtra(PlayerActivity.EXTRA_LABELS, labels);
         intent.putExtra(PlayerActivity.EXTRA_INDEX, globalIndex);
+        intent.putExtra(PlayerActivity.EXTRA_PLAY_FROM_BEGINNING, fromBeginning);
         startActivity(intent);
     }
 

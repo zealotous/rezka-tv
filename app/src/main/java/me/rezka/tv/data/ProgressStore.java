@@ -145,6 +145,15 @@ public final class ProgressStore {
         write(context, out);
     }
 
+    /** Saved playback position (ms) of one episode, 0 when nothing was watched. */
+    public static long position(Context context, String animeUrl, int season, int number) {
+        if (animeUrl == null) {
+            return 0L;
+        }
+        return context.getSharedPreferences("progress_rezka", Context.MODE_PRIVATE)
+                .getLong(animeUrl + "|" + season + "x" + number, 0L);
+    }
+
     public static String formatTime(long ms) {
         long total = Math.max(0, ms) / 1000;
         return String.format(Locale.US, "%d:%02d", total / 60, total % 60);

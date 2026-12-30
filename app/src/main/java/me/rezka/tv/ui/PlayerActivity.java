@@ -64,6 +64,8 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_SEASONS = "seasons";
     public static final String EXTRA_LABELS = "labels";
     public static final String EXTRA_INDEX = "index";
+    /** Start the first episode at 0:00 ignoring the saved position (after "Смотреть с начала"). */
+    public static final String EXTRA_PLAY_FROM_BEGINNING = "play_from_beginning";
 
     private static final long BACK_EXIT_WINDOW_MS = 2000L;
     private static final long DOUBLE_TAP_WINDOW_MS = 400L;
@@ -126,6 +128,7 @@ public class PlayerActivity extends Activity {
 
     private SharedPreferences progress;
     private boolean resumeApplied;
+    private boolean playFromBeginning;
     private boolean destroyed;
     private int resolveToken;
     private int switchToken;
@@ -164,6 +167,7 @@ public class PlayerActivity extends Activity {
         seasons = getIntent().getIntArrayExtra(EXTRA_SEASONS);
         labels = getIntent().getStringArrayExtra(EXTRA_LABELS);
         index = getIntent().getIntExtra(EXTRA_INDEX, 0);
+        playFromBeginning = getIntent().getBooleanExtra(EXTRA_PLAY_FROM_BEGINNING, false);
 
         if (animeUrl == null || episodeNumbers == null || seasons == null
                 || episodeNumbers.length == 0 || seasons.length == 0) {
@@ -861,8 +865,15 @@ public class PlayerActivity extends Activity {
         player.setMediaSource(source);
         player.prepare();
 
-        long saved = pendingSeekMs > 0 ? pendingSeekMs : progress.getLong(progressKey(), 0L);
+        boolean fromBeginning = playFromBeginning;
+        playFromBeginning = false;
+        long saved = pendingSeekMs > 0 ? pendingSeekMs
+                : (fromBeginning ? 0L : progress.getLong(progressKey(), 0L));
         pendingSeekMs = -1;
+        if (fromBeginning) {
+            // "Смотреть с начала": do not fall back to the old bookmark in applyResume().
+            resumeApplied = true;
+        }
         if (saved > 5000L) {
             player.seekTo(saved);
             resumeApplied = true;

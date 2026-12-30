@@ -82,7 +82,10 @@ adb shell am start -a android.intent.action.VIEW \
   TV context menu with **«Добавить в избранное»** (or «Удалить из
   избранного») and **«Список эпизодов»**.
 * Detail screen with poster, description, genres, season chips and episode
-  chips.
+  chips. Picking an episode with a saved position opens a Jellyfin-TV-style
+  prompt: **«Смотреть с начала»** (default) or **«Продолжить с MM:SS»**.
+  Episodes without progress start immediately; the home **«Продолжить
+  просмотр»** row resumes directly.
 * Player: ExoPlayer HLS, resume position, next/previous episode on
   `MEDIA_NEXT` / `MEDIA_PREVIOUS` (or channel up/down), auto-next, custom
   seek overlay, **YouTube-style rewind / fast-forward** (D-pad left/right,
