@@ -426,7 +426,13 @@ public final class RezkaClient {
         for (StreamInfo.Quality quality : byHeight.values()) {
             result.add(quality);
         }
-        result.sort((a, b) -> Integer.compare(b.height, a.height));
+        // List.sort(Comparator) is API 24+; Android 6 (the projector) needs Collections.sort.
+        java.util.Collections.sort(result, new java.util.Comparator<StreamInfo.Quality>() {
+            @Override
+            public int compare(StreamInfo.Quality a, StreamInfo.Quality b) {
+                return Integer.compare(b.height, a.height);
+            }
+        });
         return result;
     }
 
